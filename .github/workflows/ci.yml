@@ -136,3 +136,27 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
+
+  # Findings are printed, not enforced; see the nilaway task.
+  nilaway:
+    name: NilAway (report only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Generate templ
+        run: GOFLAGS=-mod=mod go tool templ generate
+
+      - uses: arduino/setup-task@v3
+        with:
+          version: 3.54.0
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # web/assets embeds css/, which input.css already fills, so this needs no
+      # Tailwind.
+      - name: NilAway
+        run: task nilaway
