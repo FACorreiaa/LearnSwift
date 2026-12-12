@@ -8,8 +8,6 @@ package config
 
 import (
 	"fmt"
-	"os"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -86,32 +84,36 @@ func (c Config) IsProduction() bool { return c.Env == "production" }
 // the alternative is an application that boots, serves a landing page, and only
 // reveals the problem when the first visitor tries to sign in.
 func Load() (Config, error) {
+	raw, err := readEnviron()
+	if err != nil {
+		return Config{}, err
+	}
 	c := Config{
-		Env:               env("GO_ENV", "development"),
-		ListenAddr:        env("LISTEN_ADDR", ":8090"),
-		MetricsListenAddr: env("METRICS_LISTEN_ADDR", ""),
-		BaseURL:           strings.TrimSuffix(env("BASE_URL", "http://localhost:8090"), "/"),
-		DatabaseURL:       env("DATABASE_URL", ""),
-		AssetDir:          env("ASSET_DIR", "./web/assets"),
-		SwiftValidateBin:  env("SWIFT_VALIDATE_BIN", ""),
-		ContainerRuntime:  env("CONTAINER_RUNTIME", "docker"),
-		CompilerImage:     env("COMPILER_IMAGE", ""),
-		PostHogAPIKey:     env("POSTHOG_API_KEY", ""),
+		Env:               text(raw.Env, "development"),
+		ListenAddr:        text(raw.ListenAddr, ":8090"),
+		MetricsListenAddr: text(raw.MetricsListenAddr, ""),
+		BaseURL:           strings.TrimSuffix(text(raw.BaseURL, "http://localhost:8090"), "/"),
+		DatabaseURL:       text(raw.DatabaseURL, ""),
+		AssetDir:          text(raw.AssetDir, "./web/assets"),
+		SwiftValidateBin:  text(raw.SwiftValidateBin, ""),
+		ContainerRuntime:  text(raw.ContainerRuntime, "docker"),
+		CompilerImage:     text(raw.CompilerImage, ""),
+		PostHogAPIKey:     text(raw.PostHogAPIKey, ""),
 		// EU region by default: the app is operated from the EU and its
 		// visitors' events have no reason to cross the Atlantic first.
-		PostHogHost:     strings.TrimSuffix(env("POSTHOG_HOST", "https://eu.i.posthog.com"), "/"),
-		LogLevel:        env("LOG_LEVEL", "info"),
-		LogFormat:       env("LOG_FORMAT", ""),
+		PostHogHost:     strings.TrimSuffix(text(raw.PostHogHost, "https://eu.i.posthog.com"), "/"),
+		LogLevel:        text(raw.LogLevel, "info"),
+		LogFormat:       text(raw.LogFormat, ""),
 		ShutdownTimeout: 30 * time.Second,
 	}
 
-	cacheBytes, err := envInt("MODULE_CACHE_BYTES", 256<<20)
+	cacheBytes, err := integer("MODULE_CACHE_BYTES", raw.ModuleCacheBytes, 256<<20)
 	if err != nil {
 		return Config{}, err
 	}
 	c.ModuleCacheBytes = cacheBytes
 
-	maxCompiles, err := envInt("MAX_CONCURRENT_COMPILES", 4)
+	maxCompiles, err := integer("MAX_CONCURRENT_COMPILES", raw.MaxConcurrentCompiles, 4)
 	if err != nil {
 		return Config{}, err
 	}
@@ -120,13 +122,13 @@ func Load() (Config, error) {
 	}
 	c.MaxConcurrentCompiles = maxCompiles
 
-	autoMigrate, err := envBool("AUTO_MIGRATE", !c.IsProduction())
+	autoMigrate, err := boolean("AUTO_MIGRATE", raw.AutoMigrate, !c.IsProduction())
 	if err != nil {
 		return Config{}, err
 	}
 	c.AutoMigrate = autoMigrate
 
-	mcpEnabled, err := envBool("MCP_ENABLED", true)
+	mcpEnabled, err := boolean("MCP_ENABLED", raw.MCPEnabled, true)
 	if err != nil {
 		return Config{}, err
 	}
@@ -147,35 +149,4 @@ func Load() (Config, error) {
 	}
 
 	return c, nil
-}
-
-func env(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
-	}
-	return fallback
-}
-
-func envInt(key string, fallback int) (int, error) {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback, nil
-	}
-	v, err := strconv.Atoi(raw)
-	if err != nil {
-		return 0, fmt.Errorf("config: %s must be an integer, got %q", key, raw)
-	}
-	return v, nil
-}
-
-func envBool(key string, fallback bool) (bool, error) {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback, nil
-	}
-	v, err := strconv.ParseBool(raw)
-	if err != nil {
-		return false, fmt.Errorf("config: %s must be a boolean, got %q", key, raw)
-	}
-	return v, nil
 }
