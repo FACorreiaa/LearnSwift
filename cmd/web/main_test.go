@@ -3,13 +3,17 @@ package main
 import (
 	"testing"
 
+	"github.com/dlclark/regexp2/v2"
 	"go.uber.org/goleak"
 )
 
-func TestMain(m *testing.M) {
-	goleak.VerifyTestMain(m,
-		// The syntax highlighter's regexp library runs one clock goroutine for
-		// its match timeouts. It ends by itself some time after the last match
-		// and has no exported way to stop it sooner.
-		goleak.IgnoreAnyFunction("github.com/dlclark/regexp2/v2.runClock"))
+// The syntax highlighter's regexp library runs a clock goroutine for its match
+// timeouts, so it has to stop before the leak check.
+type stoppingClock struct{ *testing.M }
+
+func (m stoppingClock) Run() int {
+	defer regexp2.StopTimeoutClock()
+	return m.M.Run()
 }
+
+func TestMain(m *testing.M) { goleak.VerifyTestMain(stoppingClock{m}) }
